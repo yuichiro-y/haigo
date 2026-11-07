@@ -64,9 +64,76 @@ export async function GET(request: NextRequest) {
         }
       : null;
 
-  const response: DashboardResponse = { todaySummary };
+    const previousRecord = await prisma.dailyRecord.findFirst({
+      where: {
+        userId: appUser.id,
+        workDate: {
+          lt: workDate,
+        },
+        OR: [
+          {
+            dailyRecordItems: {
+              some: {
+                quantity: { gt: 0 },
+                unitPriceSnapshot: { gt: 0 },
+              },
+            },
+          },
+          {
+            customRevenues: {
+              some: {
+                amount: { gt: 0 },
+              },
+            },
+          },
+        ],
+      },
+      orderBy: {
+        workDate: "desc",
+      },
+      select: {
+        workDate: true,
+        dailyRecordItems: {
+          select: {
+            quantity: true,
+            unitPriceSnapshot: true,
+          },
+        },
+        customRevenues: {
+          select: {
+            amount: true,
+          },
+        },
+      },
+    });
 
-  return NextResponse.json(response);
+    const previousSummary = previousRecord
+    ? {
+        workDate: previousRecord.workDate.toISOString().slice(0, 10),
+        totalRevenue:
+          previousRecord.dailyRecordItems.reduce(
+            (total, item) => total + item.quantity * item.unitPriceSnapshot,
+            0,
+          ) +
+          previousRecord.customRevenues.reduce(
+            (total, revenue) => total + revenue.amount,
+            0,
+          ),
+      }
+    : null;
+
+    const revenueDifference =
+      todaySummary !== null && previousSummary !== null
+        ? todaySummary.totalRevenue - previousSummary.totalRevenue
+        : null;
+
+    const response: DashboardResponse = {
+      todaySummary,
+      previousSummary,
+      revenueDifference,
+    };
+
+    return NextResponse.json(response);
   } catch(error) {
     console.error("ダッシュボード取得エラー:", error);
 

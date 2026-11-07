@@ -7,4 +7,9 @@ export type TodaySummary = {
 
 export type DashboardResponse = {
   todaySummary: TodaySummary | null;
+  previousSummary: {
+    workDate: string;
+    totalRevenue: number;
+  } | null;
+  revenueDifference: number | null;
 };
