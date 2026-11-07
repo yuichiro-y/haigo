@@ -2,6 +2,7 @@ import { getCurrentAppUser } from "@/app/_lib/auth/getCurrentAppUser";
 import { prisma } from "@/app/_lib/prisma/prisma";
 import { NextRequest, NextResponse } from "next/server";
 import type { DashboardResponse } from "@/app/_types/dashboard";
+import { custom, record } from "zod";
 
 export async function GET(request: NextRequest) {
   try{
@@ -19,6 +20,11 @@ export async function GET(request: NextRequest) {
     }).format(new Date());
 
     const workDate = new Date(`${today}T00:00:00.000Z`);
+
+    const weekStart = new Date(workDate);
+    weekStart.setUTCDate(
+      weekStart.getUTCDate() - weekStart.getUTCDay(),
+    );
 
     const dailyRecord = await prisma.dailyRecord.findUnique({
       where: {
@@ -127,10 +133,48 @@ export async function GET(request: NextRequest) {
         ? todaySummary.totalRevenue - previousSummary.totalRevenue
         : null;
 
+    const weeklyRecords = await prisma.dailyRecord.findMany({
+      where: {
+        userId: appUser.id,
+        workDate: {
+          gte: weekStart,
+          lte: workDate,
+        },
+      },
+      select: {
+        dailyRecordItems: {
+          select: {
+            quantity: true,
+            unitPriceSnapshot: true,
+          },
+        },
+        customRevenues: {
+          select: {
+            amount: true,
+          },
+        },
+      },
+    });
+
+    const weeklyRevenue = weeklyRecords.reduce((total, record) => {
+      const deliveryRevenue = record.dailyRecordItems.reduce(
+        (sum, item) => sum + item.quantity * item.unitPriceSnapshot,
+        0,
+      );
+
+      const customRevenue = record.customRevenues.reduce(
+        (sum, revenue) => sum + revenue.amount,
+        0,
+      );
+
+      return total + deliveryRevenue + customRevenue;
+    },0);
+
     const response: DashboardResponse = {
       todaySummary,
       previousSummary,
       revenueDifference,
+      weeklyRevenue,
     };
 
     return NextResponse.json(response);
