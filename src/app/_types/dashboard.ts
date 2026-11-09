@@ -13,4 +13,8 @@ export type DashboardResponse = {
   } | null;
   revenueDifference: number | null;
   weeklyRevenue: number;
+  monthlyQuantity: number;
+  monthlyRevenue: number;
+  monthlyOperatingDays: number;
+  monthlyAverageRevenue: number;
 };
