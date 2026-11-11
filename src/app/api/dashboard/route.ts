@@ -276,6 +276,52 @@ export async function GET(request: NextRequest) {
         ? Math.max(0, monthlyTargetAmount - monthlyRevenue)
         : null;
 
+    const recentRecords = await prisma.dailyRecord.findMany({
+      where: {
+        userId: appUser.id,
+        workDate: {
+          lte: workDate,
+        },
+      },
+      orderBy: {
+        workDate: "desc",
+      },
+      take: 10,
+      select: {
+        id: true,
+        workDate: true,
+        dailyRecordItems: {
+          select: {
+            quantity: true,
+            unitPriceSnapshot: true,
+          },
+        },
+        customRevenues: {
+          select: {
+            amount: true,
+          },
+        },
+      },
+    });
+
+    const recentSummaries = recentRecords.map((record) => ({
+      id: record.id,
+      workDate: record.workDate.toISOString().slice(0, 10),
+      totalQuantity: record.dailyRecordItems.reduce(
+        (total, item) => total + item.quantity,
+        0,
+      ),
+      totalRevenue:
+        record.dailyRecordItems.reduce(
+          (total, item) => total + item.quantity * item.unitPriceSnapshot,
+          0,
+        ) +
+        record.customRevenues.reduce(
+          (total, revenue) => total + revenue.amount,
+          0,
+        ),
+    }));
+
     const response: DashboardResponse = {
       todaySummary,
       previousSummary,
@@ -288,6 +334,7 @@ export async function GET(request: NextRequest) {
       monthlyTargetAmount,
       monthlyAchievementRate,
       monthlyRemainingAmount,
+      recentSummaries,
     };
 
     return NextResponse.json(response);

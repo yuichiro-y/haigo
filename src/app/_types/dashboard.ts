@@ -20,4 +20,10 @@ export type DashboardResponse = {
   monthlyTargetAmount: number | null;
   monthlyAchievementRate: number | null;
   monthlyRemainingAmount: number | null;
+  recentSummaries: {
+    id: string;
+    workDate: string;
+    totalQuantity: number;
+    totalRevenue: number;
+  }[];
 };
