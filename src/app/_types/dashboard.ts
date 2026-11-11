@@ -17,4 +17,7 @@ export type DashboardResponse = {
   monthlyRevenue: number;
   monthlyOperatingDays: number;
   monthlyAverageRevenue: number;
+  monthlyTargetAmount: number | null;
+  monthlyAchievementRate: number | null;
+  monthlyRemainingAmount: number | null;
 };

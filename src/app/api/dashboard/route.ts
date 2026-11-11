@@ -252,6 +252,30 @@ export async function GET(request: NextRequest) {
         ? monthlyRevenue / monthlyOperatingDays
         : 0;
 
+    const monthlyGoal = await prisma.monthlyGoal.findUnique({
+      where: {
+        userId_targetMonth: {
+          userId: appUser.id,
+          targetMonth: monthStart,
+        },
+      },
+      select: {
+        targetAmount: true,
+      },
+    });
+
+    const monthlyTargetAmount = monthlyGoal?.targetAmount ?? null;
+
+    const monthlyAchievementRate =
+      monthlyTargetAmount !== null && monthlyTargetAmount > 0
+        ? (monthlyRevenue / monthlyTargetAmount) * 100
+        : null;
+
+    const monthlyRemainingAmount =
+      monthlyTargetAmount !== null && monthlyTargetAmount > 0
+        ? Math.max(0, monthlyTargetAmount - monthlyRevenue)
+        : null;
+
     const response: DashboardResponse = {
       todaySummary,
       previousSummary,
@@ -261,6 +285,9 @@ export async function GET(request: NextRequest) {
       monthlyRevenue,
       monthlyOperatingDays,
       monthlyAverageRevenue,
+      monthlyTargetAmount,
+      monthlyAchievementRate,
+      monthlyRemainingAmount,
     };
 
     return NextResponse.json(response);
