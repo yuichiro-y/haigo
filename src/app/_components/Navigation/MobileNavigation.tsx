@@ -13,7 +13,7 @@ import {
 const navigationItems = [
   {
     label: "ホーム",
-    href: null, // リンク先未設定の場合null
+    href: "/dashboard",
     icon: House,
     kind: "normal",
   },
