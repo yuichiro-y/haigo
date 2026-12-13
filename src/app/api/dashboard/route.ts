@@ -1,7 +1,12 @@
 import { getCurrentAppUser } from "@/app/_lib/auth/getCurrentAppUser";
 import { prisma } from "@/app/_lib/prisma/prisma";
+import { getMonthlyGoal } from "@/app/_lib/server/monthlyGoal";
+import { calculateAchievementRate, getJstDate } from "@/app/_lib/monthlyGoal";
 import { NextRequest, NextResponse } from "next/server";
 import type { DashboardResponse } from "@/app/_types/dashboard";
+
+// 本人のデータなので、共有キャッシュやブラウザに保存させない
+const PRIVATE_NO_STORE_HEADERS = { "Cache-Control": "private, no-store" };
 
 export async function GET(request: NextRequest) {
   try{
@@ -10,13 +15,11 @@ export async function GET(request: NextRequest) {
     if (!appUser) {
       return NextResponse.json(
         { message: "認証情報が取得できませんでした"},
-        { status: 401 },
+        { status: 401, headers: PRIVATE_NO_STORE_HEADERS },
       );
     }
 
-    const today = new Intl.DateTimeFormat("sv-SE", {
-      timeZone: "Asia/Tokyo",
-    }).format(new Date());
+    const today = getJstDate(new Date());
 
     const workDate = new Date(`${today}T00:00:00.000Z`);
 
@@ -252,24 +255,17 @@ export async function GET(request: NextRequest) {
         ? monthlyRevenue / monthlyOperatingDays
         : 0;
 
-    const monthlyGoal = await prisma.monthlyGoal.findUnique({
-      where: {
-        userId_targetMonth: {
-          userId: appUser.id,
-          targetMonth: monthStart,
-        },
-      },
-      select: {
-        targetAmount: true,
-      },
-    });
+    const targetMonth = monthStart.toISOString().slice(0, 7);
 
-    const monthlyTargetAmount = monthlyGoal?.targetAmount ?? null;
+    // 当月に有効な目標（引き継ぎ・参考情報を含む）
+    const monthlyGoal = await getMonthlyGoal(prisma, appUser.id, targetMonth);
 
-    const monthlyAchievementRate =
-      monthlyTargetAmount !== null && monthlyTargetAmount > 0
-        ? (monthlyRevenue / monthlyTargetAmount) * 100
-        : null;
+    const monthlyTargetAmount = monthlyGoal.targetAmount;
+
+    const monthlyAchievementRate = calculateAchievementRate(
+      monthlyRevenue,
+      monthlyTargetAmount,
+    );
 
     const monthlyRemainingAmount =
       monthlyTargetAmount !== null && monthlyTargetAmount > 0
@@ -323,6 +319,7 @@ export async function GET(request: NextRequest) {
     }));
 
     const response: DashboardResponse = {
+      today,
       todaySummary,
       previousSummary,
       revenueDifference,
@@ -335,15 +332,21 @@ export async function GET(request: NextRequest) {
       monthlyAchievementRate,
       monthlyRemainingAmount,
       recentSummaries,
+      targetMonth,
+      monthlyGoal,
     };
 
-    return NextResponse.json(response);
+    return NextResponse.json(response, { headers: PRIVATE_NO_STORE_HEADERS });
   } catch(error) {
-    console.error("ダッシュボード取得エラー:", error);
+    // 例外の本体にはクエリの値などが含まれ得るため、種類だけを記録する
+    console.error(
+      "ダッシュボード取得エラー:",
+      error instanceof Error ? error.name : "UnknownError",
+    );
 
     return NextResponse.json(
       { message: "ダッシュボード情報の取得に失敗しました" },
-      { status: 500 },
+      { status: 500, headers: PRIVATE_NO_STORE_HEADERS },
     );
   }
 }

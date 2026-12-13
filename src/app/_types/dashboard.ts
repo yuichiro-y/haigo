@@ -1,3 +1,5 @@
+import type { ResolvedMonthlyGoal } from "./monthlyGoal";
+
 export type TodaySummary = {
   id: string;
   workDate: string;
@@ -26,4 +28,7 @@ export type DashboardResponse = {
     totalQuantity: number;
     totalRevenue: number;
   }[];
+  today: string;
+  targetMonth: string;
+  monthlyGoal: ResolvedMonthlyGoal;
 };
