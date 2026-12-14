@@ -1,6 +1,7 @@
 "use client";
 
 import { supabase } from "@/app/_lib/supabase/client";
+import type { ApiErrorResponse } from "@/app/_types/api";
 
 type AuthFetchOptions = {
   // 指定すると、ログイン中のユーザーがこのIDと一致する場合だけリクエストを送る
@@ -22,13 +23,14 @@ export class AuthFetchError extends Error {
 export const isConflictError = (error: unknown): error is AuthFetchError =>
   error instanceof AuthFetchError && error.status === 409;
 
-const getMessage = (body: unknown): string | null =>
+const isApiErrorResponse = (body: unknown): body is ApiErrorResponse =>
   typeof body === "object" &&
   body !== null &&
   "message" in body &&
-  typeof body.message === "string"
-    ? body.message
-    : null;
+  typeof body.message === "string";
+
+const getMessage = (body: unknown): string | null =>
+  isApiErrorResponse(body) ? body.message : null;
 
 // authFetchは、Supabaseのセッションを使用して認証付きのfetchリクエストを行う関数です。
 export const authFetch = async <T>(

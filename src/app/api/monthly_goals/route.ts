@@ -10,6 +10,8 @@ import {
   monthlyGoalAmountRequestSchema,
   monthlyGoalClearRequestSchema,
 } from "@/app/_lib/validation/monthlyGoal";
+import type { ApiErrorResponse } from "@/app/_types/api";
+import type { ResolvedMonthlyGoal } from "@/app/_types/monthlyGoal";
 import { NextRequest, NextResponse } from "next/server";
 
 type ParsedRequest = Omit<SaveMonthlyGoalInput, "userId">;
@@ -22,13 +24,13 @@ const describeError = (error: unknown): string =>
   error instanceof Error ? error.name : "UnknownError";
 
 const unauthorizedResponse = () =>
-  NextResponse.json(
+  NextResponse.json<ApiErrorResponse>(
     { message: "認証情報が取得できませんでした" },
     { status: 401, headers: PRIVATE_NO_STORE_HEADERS },
   );
 
 const invalidResponse = () =>
-  NextResponse.json(
+  NextResponse.json<ApiErrorResponse>(
     { message: "入力内容が正しくありません" },
     { status: 400, headers: PRIVATE_NO_STORE_HEADERS },
   );
@@ -90,14 +92,14 @@ const save = async (
     });
 
     if (result.status === "month_changed") {
-      return NextResponse.json(
+      return NextResponse.json<ApiErrorResponse>(
         { message: MONTH_CHANGED_MESSAGE },
         { status: 409, headers: PRIVATE_NO_STORE_HEADERS },
       );
     }
 
     if (result.status === "conflict") {
-      return NextResponse.json(
+      return NextResponse.json<ApiErrorResponse>(
         {
           message:
             "目標が他の操作で更新されました。最新の情報を確認して、もう一度設定してください。",
@@ -106,11 +108,13 @@ const save = async (
       );
     }
 
-    return NextResponse.json(result.goal, { headers: PRIVATE_NO_STORE_HEADERS });
+    return NextResponse.json<ResolvedMonthlyGoal>(result.goal, {
+      headers: PRIVATE_NO_STORE_HEADERS,
+    });
   } catch (error) {
     console.error("月次目標の保存エラー:", describeError(error));
 
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       { message: "月次目標の保存に失敗しました" },
       { status: 500, headers: PRIVATE_NO_STORE_HEADERS },
     );
@@ -132,11 +136,13 @@ export async function GET(request: NextRequest) {
       getJstMonth(new Date()),
     );
 
-    return NextResponse.json(goal, { headers: PRIVATE_NO_STORE_HEADERS });
+    return NextResponse.json<ResolvedMonthlyGoal>(goal, {
+      headers: PRIVATE_NO_STORE_HEADERS,
+    });
   } catch (error) {
     console.error("月次目標の取得エラー:", describeError(error));
 
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       { message: "月次目標の取得に失敗しました" },
       { status: 500, headers: PRIVATE_NO_STORE_HEADERS },
     );
