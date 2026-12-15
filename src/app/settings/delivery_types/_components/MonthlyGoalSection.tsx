@@ -10,12 +10,6 @@ import {
 import { useMonthlyGoal } from "@/app/settings/delivery_types/_hooks/useMonthlyGoal";
 import type { ResolvedMonthlyGoal } from "@/app/_types/monthlyGoal";
 
-const REFRESH_FAILED_MESSAGE =
-  "保存しました。ただし、最新の情報の取得に失敗しました";
-
-const CLEAR_REFRESH_FAILED_MESSAGE =
-  "解除しました。ただし、最新の情報の取得に失敗しました";
-
 // 設定画面の月間目標設定セクション
 export const MonthlyGoalSection = () => {
   const { goal, error, isLoading, isSaving, saveAmount, clearGoal } =
@@ -110,7 +104,9 @@ export const MonthlyGoalSection = () => {
               const outcome = await saveAmount(modalGoal, values.targetAmount);
 
               if (outcome.refreshFailed) {
-                setActionError(REFRESH_FAILED_MESSAGE);
+                setActionError(
+                  "保存しました。ただし、最新の情報の取得に失敗しました",
+                );
               } else {
                 setActionMessage("今月の目標金額を保存しました");
               }
@@ -132,7 +128,9 @@ export const MonthlyGoalSection = () => {
               const outcome = await clearGoal(modalGoal);
 
               if (outcome.refreshFailed) {
-                setActionError(CLEAR_REFRESH_FAILED_MESSAGE);
+                setActionError(
+                  "解除しました。ただし、最新の情報の取得に失敗しました",
+                );
               } else {
                 setActionMessage("目標設定を解除しました");
               }

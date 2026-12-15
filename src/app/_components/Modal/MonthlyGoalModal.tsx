@@ -6,14 +6,15 @@ import {
   type MouseEvent as ReactMouseEvent,
 } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { MonthlyGoalInput, monthlyGoalSchema } from "@/app/_lib/validation/monthlyGoal";
+import {
+  MAX_TARGET_AMOUNT,
+  MonthlyGoalInput,
+  monthlyGoalSchema,
+} from "@/app/_lib/validation/monthlyGoal";
 import { formatMonthLabel } from "@/app/_lib/monthlyGoal";
 import type { ResolvedMonthlyGoal } from "@/app/_types/monthlyGoal";
 import { useForm } from "react-hook-form";
 import { X } from "lucide-react";
-
-// 目標金額の上限（validation/monthlyGoal.ts のスキーマ・DBのINTEGERの上限と同じ）
-const MAX_TARGET_AMOUNT = 2147483647;
 
 // Tabキーの移動先にできる要素（無効な要素は含めない）
 const FOCUSABLE_SELECTOR =

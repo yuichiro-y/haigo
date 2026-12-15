@@ -1,7 +1,10 @@
 import { z } from "zod";
 
 const monthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
-const targetAmountSchema = z.number().int().min(1).max(2147483647);
+// 目標金額の上限（DBのINTEGERの上限と同じ）
+export const MAX_TARGET_AMOUNT = 2147483647;
+
+const targetAmountSchema = z.number().int().min(1).max(MAX_TARGET_AMOUNT);
 
 // モーダルの入力（対象月と金額）の検証用
 export const monthlyGoalSchema = z.object({
