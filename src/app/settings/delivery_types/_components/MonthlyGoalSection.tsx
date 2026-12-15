@@ -6,8 +6,8 @@ import { MonthlyGoalModal } from "@/app/_components/Modal/MonthlyGoalModal";
 import {
   StaleGoalError,
   getStaleGoalNotice,
-  useMonthlyGoal,
-} from "@/app/_hooks/useMonthlyGoal";
+} from "@/app/_hooks/useMonthlyGoalEditor";
+import { useMonthlyGoal } from "@/app/settings/delivery_types/_hooks/useMonthlyGoal";
 import type { ResolvedMonthlyGoal } from "@/app/_types/monthlyGoal";
 
 const REFRESH_FAILED_MESSAGE =

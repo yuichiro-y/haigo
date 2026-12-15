@@ -13,7 +13,6 @@ import {
 } from "@/app/_lib/monthlyGoal";
 import type { DashboardResponse } from "@/app/_types/dashboard";
 import type { ResolvedMonthlyGoal } from "@/app/_types/monthlyGoal";
-import { useFetch } from "./useFetch";
 
 export const MONTHLY_GOAL_ENDPOINT = "/api/monthly_goals";
 export const DASHBOARD_ENDPOINT = "/api/dashboard";
@@ -92,6 +91,7 @@ export const useMonthlyGoalEditor = ({
   refetch,
   dashboardDate,
 }: EditorOptions) => {
+  // /api/monthly_goals と /api/dashboard の両方のキャッシュを同期するため、キー固定のmutateではなくuseSWRConfigが必要
   const { mutate: mutateCache } = useSWRConfig();
   const [isSaving, setIsSaving] = useState(false);
   // 連続タップなどで、state更新前に二重送信されるのを防ぐ
@@ -247,21 +247,4 @@ export const useMonthlyGoalEditor = ({
     );
 
   return { isSaving, saveAmount, clearGoal };
-};
-
-// 設定画面用：今月の目標の取得と保存
-export const useMonthlyGoal = () => {
-  const { data, error, isLoading, refetch, userId } =
-    useFetch<ResolvedMonthlyGoal>(MONTHLY_GOAL_ENDPOINT, {
-      userScoped: true,
-    });
-
-  const editor = useMonthlyGoalEditor({
-    endpoint: MONTHLY_GOAL_ENDPOINT,
-    userId,
-    goal: data,
-    refetch,
-  });
-
-  return { goal: data, error, isLoading, ...editor };
 };

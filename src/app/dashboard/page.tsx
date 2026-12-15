@@ -14,7 +14,7 @@ import {
   StaleGoalError,
   getStaleGoalNotice,
   useMonthlyGoalEditor,
-} from "../_hooks/useMonthlyGoal";
+} from "@/app/_hooks/useMonthlyGoalEditor";
 import type { ResolvedMonthlyGoal } from "../_types/monthlyGoal";
 import { Pencil, Sparkles, Trophy } from "lucide-react";
 

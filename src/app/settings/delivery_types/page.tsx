@@ -13,7 +13,7 @@ import { DeliveryTypeRow } from "@/app/_components/DeliveryType/DeliveryTypeRow"
 import { useFetch } from "@/app/_hooks/useFetch";
 import type { AppUser } from "@/app/_types/appUser";
 import { MobileNavigation } from "@/app/_components/Navigation/MobileNavigation";
-import { MonthlyGoalSection } from "@/app/_components/Settings/MonthlyGoalSection";
+import { MonthlyGoalSection } from "./_components/MonthlyGoalSection";
 
 // 配送サイズ設定ページのコンポーネントを定義
 export default function DeliveryTypesSettingsPage() {
