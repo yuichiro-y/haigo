@@ -4,16 +4,39 @@ import { getMonthlyGoal } from "@/app/_lib/server/monthlyGoal";
 import { calculateAchievementRate, getJstDate } from "@/app/_lib/monthlyGoal";
 import { NextRequest, NextResponse } from "next/server";
 import type { DashboardResponse } from "@/app/_types/dashboard";
+import type { ApiErrorResponse } from "@/app/_types/api";
 
 // 本人のデータなので、共有キャッシュやブラウザに保存させない
 const PRIVATE_NO_STORE_HEADERS = { "Cache-Control": "private, no-store" };
+
+// 1日分の収益（配達収益 + カスタム収益）を計算する。startingTotal は加算の起点となる累計
+const calculateDailyRevenue = (
+  items: readonly {
+    readonly quantity: number;
+    readonly unitPriceSnapshot: number;
+  }[],
+  customRevenues: readonly { readonly amount: number }[],
+  startingTotal = 0,
+) => {
+  const deliveryRevenue = items.reduce(
+    (total, item) => total + item.quantity * item.unitPriceSnapshot,
+    0,
+  );
+
+  const customRevenue = customRevenues.reduce(
+    (total, revenue) => total + revenue.amount,
+    0,
+  );
+
+  return startingTotal + deliveryRevenue + customRevenue;
+};
 
 export async function GET(request: NextRequest) {
   try{
     const appUser = await getCurrentAppUser(request);
 
     if (!appUser) {
-      return NextResponse.json(
+      return NextResponse.json<ApiErrorResponse>(
         { message: "認証情報が取得できませんでした"},
         { status: 401, headers: PRIVATE_NO_STORE_HEADERS },
       );
@@ -67,15 +90,10 @@ export async function GET(request: NextRequest) {
           (total, item) => total + item.quantity,
           0,
         ),
-        totalRevenue:
-          dailyRecord.dailyRecordItems.reduce(
-            (total, item) => total + item.quantity * item.unitPriceSnapshot,
-            0,
-          ) +
-          dailyRecord.customRevenues.reduce(
-            (total, revenue) => total + revenue.amount,
-            0,
-          ),
+        totalRevenue: calculateDailyRevenue(
+          dailyRecord.dailyRecordItems,
+          dailyRecord.customRevenues,
+        ),
         }
       : null;
 
@@ -127,15 +145,10 @@ export async function GET(request: NextRequest) {
     const previousSummary = previousRecord
     ? {
         workDate: previousRecord.workDate.toISOString().slice(0, 10),
-        totalRevenue:
-          previousRecord.dailyRecordItems.reduce(
-            (total, item) => total + item.quantity * item.unitPriceSnapshot,
-            0,
-          ) +
-          previousRecord.customRevenues.reduce(
-            (total, revenue) => total + revenue.amount,
-            0,
-          ),
+        totalRevenue: calculateDailyRevenue(
+          previousRecord.dailyRecordItems,
+          previousRecord.customRevenues,
+        ),
       }
     : null;
 
@@ -170,19 +183,15 @@ export async function GET(request: NextRequest) {
     });
 
     // 週間収益
-    const weeklyRevenue = weeklyRecords.reduce((total, record) => {
-      const deliveryRevenue = record.dailyRecordItems.reduce(
-        (sum, item) => sum + item.quantity * item.unitPriceSnapshot,
-        0,
-      );
-
-      const customRevenue = record.customRevenues.reduce(
-        (sum, revenue) => sum + revenue.amount,
-        0,
-      );
-
-      return total + deliveryRevenue + customRevenue;
-    },0);
+    const weeklyRevenue = weeklyRecords.reduce(
+      (total, record) =>
+        calculateDailyRevenue(
+          record.dailyRecordItems,
+          record.customRevenues,
+          total,
+        ),
+      0,
+    );
 
     // 月間記録の取得
     const monthlyRecords = await prisma.dailyRecord.findMany({
@@ -220,23 +229,13 @@ export async function GET(request: NextRequest) {
     );
 
     // 月間の各日の収益の計算
-    const monthlyDays = monthlyRecords.map((record) => {
-      const deliveryRevenue = record.dailyRecordItems.reduce(
-        (total, item) => total + item.quantity * item.unitPriceSnapshot,
-        0,
-      );
-
-      // 月間の各日の収益にカスタム収益を加算する
-      const customRevenue = record.customRevenues.reduce(
-        (total, revenue) => total + revenue.amount,
-        0,
-      );
-
-      return {
-        workDate: record.workDate.toISOString().slice(0, 10),
-        totalRevenue: deliveryRevenue + customRevenue,
-      };
-    });
+    const monthlyDays = monthlyRecords.map((record) => ({
+      workDate: record.workDate.toISOString().slice(0, 10),
+      totalRevenue: calculateDailyRevenue(
+        record.dailyRecordItems,
+        record.customRevenues,
+      ),
+    }));
 
     // 月間の各日の収益を合計する
     const monthlyRevenue = monthlyDays.reduce(
@@ -307,36 +306,32 @@ export async function GET(request: NextRequest) {
         (total, item) => total + item.quantity,
         0,
       ),
-      totalRevenue:
-        record.dailyRecordItems.reduce(
-          (total, item) => total + item.quantity * item.unitPriceSnapshot,
-          0,
-        ) +
-        record.customRevenues.reduce(
-          (total, revenue) => total + revenue.amount,
-          0,
-        ),
+      totalRevenue: calculateDailyRevenue(
+        record.dailyRecordItems,
+        record.customRevenues,
+      ),
     }));
 
-    const response: DashboardResponse = {
-      today,
-      todaySummary,
-      previousSummary,
-      revenueDifference,
-      weeklyRevenue,
-      monthlyQuantity,
-      monthlyRevenue,
-      monthlyOperatingDays,
-      monthlyAverageRevenue,
-      monthlyTargetAmount,
-      monthlyAchievementRate,
-      monthlyRemainingAmount,
-      recentSummaries,
-      targetMonth,
-      monthlyGoal,
-    };
-
-    return NextResponse.json(response, { headers: PRIVATE_NO_STORE_HEADERS });
+    return NextResponse.json<DashboardResponse>(
+      {
+        today,
+        todaySummary,
+        previousSummary,
+        revenueDifference,
+        weeklyRevenue,
+        monthlyQuantity,
+        monthlyRevenue,
+        monthlyOperatingDays,
+        monthlyAverageRevenue,
+        monthlyTargetAmount,
+        monthlyAchievementRate,
+        monthlyRemainingAmount,
+        recentSummaries,
+        targetMonth,
+        monthlyGoal,
+      },
+      { headers: PRIVATE_NO_STORE_HEADERS },
+    );
   } catch(error) {
     // 例外の本体にはクエリの値などが含まれ得るため、種類だけを記録する
     console.error(
@@ -344,7 +339,7 @@ export async function GET(request: NextRequest) {
       error instanceof Error ? error.name : "UnknownError",
     );
 
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       { message: "ダッシュボード情報の取得に失敗しました" },
       { status: 500, headers: PRIVATE_NO_STORE_HEADERS },
     );
