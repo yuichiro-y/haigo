@@ -1,10 +1,11 @@
 @import "tailwindcss";
 
 :root {
+  --backgroundtest: #0B132B;
   --background: #F5F6FA;
   --foreground: #111827; /* 文字色1 */
   --card: #FFFFFF;
-  --primary: #F97316; /* メインオレンジ */ 
+  --primary: #F97316; /* メインオレンジ */
   --primary-foreground: #FFFFFF;
   --secondary: #FFF7ED;
   --accent-foreground: #EA580C;
@@ -20,6 +21,7 @@
 }
 
 @theme inline {
+  --color-backgroundtest: var(--backgroundtest);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -57,7 +59,7 @@ body {
     --foreground: #121723;
   }
 }
-/* 
+/*
 body {
   background: var(--background);
   color: var(--foreground);

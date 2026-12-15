@@ -85,15 +85,15 @@ function StatisticsContent() {
 
   return (
     <>
-      <main className="min-h-screen bg-background px-3 pb-28 sm:px-6 sm:pt-6 md:pb-10 lg:py-5">
-        <div className="mx-auto w-full max-w-[734px]">
-          <header className="sticky top-0 z-20 -mx-3 px-3 mb-1 flex items-center justify-between border-b border-border bg-background text-center py-1 sm:mb-2 sm:mt-0 md:mb-3">
+      <main className="min-h-screen bg-background px-3 pb-28 sm:px-6">
+        <div className="mx-auto w-full max-w-[470px]">
+          <header className="sticky top-0 z-20 -mx-3 mb-2 pt-4 pb-2 flex items-center justify-between border-b border-border bg-backgroundtest">
             <DateNavigationButton
               direction="previous"
               label="前月の統計を表示"
               onClick={handlePreviousMonth}
             />
-              <p className="text-base font-bold text-foreground sm:text-lg">
+              <p className="text-base font-bold text-background sm:text-lg">
                 {format(displayMonth, "yyyy 年 M 月")}
               </p>
 
@@ -128,6 +128,8 @@ function StatisticsContent() {
               }
             />
           </div>
+
+          {/* 日別収益グラフ */}
           <DailyRevenueChart days={data.days}/>
 
           {/* サイズ別配達数 */}
@@ -139,7 +141,7 @@ function StatisticsContent() {
             </p>
           </section>
           ) : (
-              <section className="mt-4 rounded-xl border border-border bg-card p-4 shadow-sm">
+              <section className="mt-2 rounded-xl border border-border bg-card p-4 shadow-sm">
                 <div className="flex justify-between">
                   <h2 className="mb-4 text-sm font-bold">サイズ別配達数</h2>
                   <div className="flex items-baseline">

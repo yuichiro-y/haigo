@@ -95,7 +95,8 @@ model MonthlyGoal {
   id           String   @id @default(uuid()) @db.Uuid
   userId       String   @map("user_id") @db.Uuid
   targetMonth  DateTime @map("target_month") @db.Date
-  targetAmount Int      @map("target_amount")
+  targetAmount Int?     @map("target_amount")
+  version      Int      @default(1)
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
 

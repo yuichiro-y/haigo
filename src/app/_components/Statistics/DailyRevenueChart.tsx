@@ -138,6 +138,7 @@ export const DailyRevenueChart = ({ days }: Props) => {
                   name="収益"
                   fill="var(--primary)"
                   radius={[5, 5, 0, 0]}
+                  maxBarSize={48}
                 />
               </BarChart>
             </ResponsiveContainer>
