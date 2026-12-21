@@ -94,6 +94,12 @@ export const useMonthlyGoalEditor = ({
   // /api/monthly_goals と /api/dashboard の両方のキャッシュを同期するため、キー固定のmutateではなくuseSWRConfigが必要
   const { mutate: mutateCache } = useSWRConfig();
   const [isSaving, setIsSaving] = useState(false);
+  // 保存・解除の結果として画面に残す通知
+  // isError は、通常の成功（false）と、再取得失敗・競合（true）を呼び出し元が見分けるための区別
+  const [noticeState, setNoticeState] = useState({
+    message: "",
+    isError: false,
+  });
   // 連続タップなどで、state更新前に二重送信されるのを防ぐ
   const isSavingRef = useRef(false);
   // 再取得が進行中の間は、重複して取得しない
@@ -246,5 +252,59 @@ export const useMonthlyGoalEditor = ({
       clearMonthlyGoal(snapshot, expectedUserId),
     );
 
-  return { isSaving, saveAmount, clearGoal };
+  // 保存・解除の結果を通知に変換する。
+  // 古い月・版の競合は通知に残して正常終了とし、呼び出し元のモーダルを閉じて開き直してもらう。
+  // それ以外の失敗は例外のまま返し、入力を保持した再試行はモーダルに任せる
+  const submit = async (
+    action: () => Promise<SaveOutcome>,
+    notices: { done: string; refreshFailed: string },
+  ) => {
+    try {
+      const outcome = await action();
+
+      // 保存は成功したが、最新の集計の取得に失敗した場合は区別して知らせる
+      setNoticeState(
+        outcome.refreshFailed
+          ? { message: notices.refreshFailed, isError: true }
+          : { message: notices.done, isError: false },
+      );
+    } catch (error) {
+      if (error instanceof StaleGoalError) {
+        setNoticeState({ message: getStaleGoalNotice(error), isError: true });
+        return;
+      }
+
+      throw error;
+    }
+  };
+
+  // successNotice は通常の成功時だけ出す文言。省略時は成功通知を出さない
+  const submitAmount = (
+    snapshot: ResolvedMonthlyGoal,
+    targetAmount: number,
+    successNotice?: string,
+  ) =>
+    submit(() => saveAmount(snapshot, targetAmount), {
+      done: successNotice ?? "",
+      refreshFailed: "目標は保存しましたが、最新の情報の取得に失敗しました",
+    });
+
+  const submitClear = (snapshot: ResolvedMonthlyGoal, successNotice?: string) =>
+    submit(() => clearGoal(snapshot), {
+      done: successNotice ?? "",
+      refreshFailed:
+        "目標設定を解除しましたが、最新の情報の取得に失敗しました",
+    });
+
+  const clearNotice = () => setNoticeState({ message: "", isError: false });
+
+  return {
+    isSaving,
+    notice: noticeState.message,
+    // true: 再取得失敗・競合（alert）、false: 通常の成功（status）
+    noticeIsError: noticeState.isError,
+    clearNotice,
+    submitAmount,
+    submitClear,
+  };
 };

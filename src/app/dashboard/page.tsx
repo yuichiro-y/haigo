@@ -11,8 +11,6 @@ import { useState } from "react";
 import { MonthlyGoalModal } from "../_components/Modal/MonthlyGoalModal";
 import {
   DASHBOARD_ENDPOINT,
-  StaleGoalError,
-  getStaleGoalNotice,
   useMonthlyGoalEditor,
 } from "@/app/_hooks/useMonthlyGoalEditor";
 import type { ResolvedMonthlyGoal } from "../_types/monthlyGoal";
@@ -21,7 +19,6 @@ import { Pencil, Sparkles, Trophy } from "lucide-react";
 export default function DashboardContent() {
   // モーダルを開いた時点の目標（月と版を保持する）。閉じている間は null
   const [modalGoal, setModalGoal] = useState<ResolvedMonthlyGoal | null>(null);
-  const [goalNotice, setGoalNotice] = useState("");
 
   // ダッシュボードデータを取得する（キャッシュは本人ごとに分ける）
   const {
@@ -32,7 +29,7 @@ export default function DashboardContent() {
     userId,
   } = useFetch<DashboardResponse>(DASHBOARD_ENDPOINT, { userScoped: true });
 
-  const { saveAmount, clearGoal } = useMonthlyGoalEditor({
+  const { notice, clearNotice, submitAmount, submitClear } = useMonthlyGoalEditor({
     endpoint: DASHBOARD_ENDPOINT,
     userId,
     goal: data?.monthlyGoal,
@@ -74,7 +71,7 @@ export default function DashboardContent() {
   const goalProgress = Math.min(100, Math.max(0, monthlyAchievementRate ?? 0));
 
   const openGoalModal = (goal: ResolvedMonthlyGoal) => {
-    setGoalNotice("");
+    clearNotice();
     setModalGoal(goal);
   };
 
@@ -153,9 +150,9 @@ export default function DashboardContent() {
                 <Pencil size={15} aria-hidden="true" />
               </button>
             </div>
-            {goalNotice && (
+            {notice && (
               <p role="alert" className="mt-2 text-xs font-semibold text-destructive">
-                {goalNotice}
+                {notice}
               </p>
             )}
             <div className="mt-2">
@@ -259,47 +256,8 @@ export default function DashboardContent() {
             <MonthlyGoalModal
               goal={modalGoal}
               onClose={() => setModalGoal(null)}
-              onSubmit={async (values) => {
-                try {
-                  const outcome = await saveAmount(modalGoal, values.targetAmount);
-
-                  // 保存は成功したが、最新の集計の取得に失敗した場合は区別して知らせる
-                  // （保存した目標と、既存の売上から再計算した達成率・残額は表示済み）
-                  if (outcome.refreshFailed) {
-                    setGoalNotice("目標は保存しましたが、最新の情報の取得に失敗しました");
-                  }
-                } catch (saveError) {
-                  if (saveError instanceof StaleGoalError) {
-                    // 古い月・版のモーダルは閉じ、案内を残して最新の目標で開き直してもらう
-                    setModalGoal(null);
-                    setGoalNotice(getStaleGoalNotice(saveError));
-                    return;
-                  }
-
-                  // 通常の保存失敗は、入力を保持したままモーダル内に表示する
-                  throw saveError;
-                }
-              }}
-              onClear={async () => {
-                try {
-                  const outcome = await clearGoal(modalGoal);
-
-                  // 解除は成功したが、最新の集計の取得に失敗した場合は区別して知らせる
-                  if (outcome.refreshFailed) {
-                    setGoalNotice("目標設定を解除しましたが、最新の情報の取得に失敗しました");
-                  }
-                } catch (clearError) {
-                  if (clearError instanceof StaleGoalError) {
-                    // 古い月・版のモーダルは閉じ、案内を残して最新の目標で開き直してもらう
-                    setModalGoal(null);
-                    setGoalNotice(getStaleGoalNotice(clearError));
-                    return;
-                  }
-
-                  // 通常の解除失敗は、確認画面内に表示して再試行できるようにする
-                  throw clearError;
-                }
-              }}
+              onSubmit={(values) => submitAmount(modalGoal, values.targetAmount)}
+              onClear={() => submitClear(modalGoal)}
             />
           )}
 

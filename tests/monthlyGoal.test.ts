@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { getJstMonth, resolveGoal } from "../src/app/_lib/monthlyGoal";
-import { monthlyGoalSchema } from "../src/app/_lib/validation/monthlyGoal";
+import {
+  monthlyGoalAmountRequestSchema,
+  monthlyGoalClearRequestSchema,
+  monthlyGoalSchema,
+} from "../src/app/_lib/validation/monthlyGoal";
 
 test("初回は未設定、参考額も参照元もなし", () => {
   assert.deepEqual(resolveGoal("2026-12", null, null), {
@@ -61,21 +65,83 @@ for (const targetAmount of [
   2147483648,
 ]) {
   test("目標入力 " + JSON.stringify(targetAmount), () => {
-    const result = monthlyGoalSchema.safeParse({
-      targetMonth: "2026-12",
-      targetAmount,
-    });
+    const result = monthlyGoalSchema.safeParse({ targetAmount });
     assert.equal(
       result.success,
       [1, 300000, 2147483647].some((n) => n === targetAmount),
     );
+
+    if (!result.success) {
+      const issue = result.error.issues.find(
+        ({ path }) => path[0] === "targetAmount",
+      );
+      assert.ok(issue);
+      assert.match(issue.message, /[ぁ-んァ-ヶ一-龯]/u);
+
+      if (targetAmount === 2147483648) {
+        assert.match(issue.message.normalize("NFKC").replace(/[,\s]/g, ""), /2147483647/);
+      }
+    }
   });
 }
 
-for (const targetMonth of ["2026-13", "2026-00", "2026-1", "invalid"]) {
-  test("年月を拒否 " + targetMonth, () => {
+test("フォームは年月なしで金額を受け取り、年月が渡されても結果から除外する", () => {
+  const amount = { targetAmount: 300000 };
+
+  assert.deepEqual(monthlyGoalSchema.parse(amount), amount);
+  assert.deepEqual(
+    monthlyGoalSchema.parse({
+      ...amount,
+      targetMonth: "invalid",
+      sourceMonth: "2026-11",
+    }),
+    amount,
+  );
+});
+
+for (const [method, schema, fields] of [
+  ["PUT", monthlyGoalAmountRequestSchema, { targetAmount: 1 }],
+  ["解除POST", monthlyGoalClearRequestSchema, { action: "clear" }],
+] as const) {
+  const request = {
+    ...fields,
+    targetMonth: "2026-12",
+    sourceMonth: "2026-11",
+    version: 2,
+  };
+
+  test(method + " は有効な対象月・参照元月・版を受け取る", () => {
+    assert.deepEqual(schema.parse(request), request);
+  });
+
+  for (const month of ["2026-13", "2026-00", "2026-1", "invalid"]) {
+    test(method + " は不正な年月を拒否する " + month, () => {
+      assert.equal(
+        schema.safeParse({ ...request, targetMonth: month }).success,
+        false,
+      );
+      assert.equal(
+        schema.safeParse({ ...request, sourceMonth: month }).success,
+        false,
+      );
+    });
+  }
+
+  test(method + " は対象月または参照元月の欠落を拒否する", () => {
     assert.equal(
-      monthlyGoalSchema.safeParse({ targetMonth, targetAmount: 1 }).success,
+      schema.safeParse({
+        ...fields,
+        sourceMonth: request.sourceMonth,
+        version: request.version,
+      }).success,
+      false,
+    );
+    assert.equal(
+      schema.safeParse({
+        ...fields,
+        targetMonth: request.targetMonth,
+        version: request.version,
+      }).success,
       false,
     );
   });
