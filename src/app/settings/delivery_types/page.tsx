@@ -13,6 +13,7 @@ import { DeliveryTypeRow } from "@/app/_components/DeliveryType/DeliveryTypeRow"
 import { useFetch } from "@/app/_hooks/useFetch";
 import type { AppUser } from "@/app/_types/appUser";
 import { MobileNavigation } from "@/app/_components/Navigation/MobileNavigation";
+import { MonthlyGoalSection } from "./_components/MonthlyGoalSection";
 
 // 配送サイズ設定ページのコンポーネントを定義
 export default function DeliveryTypesSettingsPage() {
@@ -33,18 +34,27 @@ export default function DeliveryTypesSettingsPage() {
   const [actionMessage, setActionMessage] = useState(""); // 配送サイズ追加・編集のアクションメッセージを管理
 
   if (isLoading || isAppUserLoading) {
-    return <p>読み込み中...</p>;
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-background px-4">
+        <p className="text-sm text-muted-foreground">読み込み中...</p>
+      </main>
+    );
   }
 
   if (error || appUserError) {
     const fetchError = error ?? appUserError;
 
     return (
-      <p role="alert">
-        {fetchError instanceof Error
-          ? fetchError.message
-          : "情報の取得に失敗しました"}
-      </p>
+      <main className="flex min-h-screen items-center justify-center bg-background px-4">
+        <p
+          className="w-full max-w-md rounded-xl border border-destructive/30 bg-card px-4 py-3 text-sm text-destructive shadow-sm"
+          role="alert"
+        >
+          {fetchError instanceof Error
+            ? fetchError.message
+            : "情報の取得に失敗しました"}
+        </p>
+      </main>
     );
   }
 
@@ -130,10 +140,10 @@ export default function DeliveryTypesSettingsPage() {
 
   return (
     <>
-      <main className="min-h-screen bg-background px-4 pt-8 pb-28 sm:px-6 md:pb-8 lg:py-12">
+      <main className="min-h-screen bg-background px-3 pb-28 sm:px-6">
         <div className="mx-auto w-full max-w-xl">
-          <header className="mb-6">
-            <h1 className="text-2xl font-extrabold">設定</h1>
+          <header className="mb-2 pt-4 pb-2">
+            <h1 className="text-2xl font-extrabold py-1.5">設定</h1>
           </header>
 
           <section aria-labelledby="profile-heading" className="mb-6">
@@ -269,6 +279,9 @@ export default function DeliveryTypesSettingsPage() {
               {actionError || actionMessage}
             </div>
           )}
+
+          {/* 月間目標設定 */}
+          <MonthlyGoalSection />
         </div>
 
         {/* 配送サイズ追加・編集モーダル */}

@@ -172,9 +172,9 @@ function DailyRecordContent() {
 
   return (
     <>
-      <main className="min-h-screen bg-background px-3 pb-28 sm:px-6 md:pb-10 lg:py-10">
+      <main className="min-h-screen bg-background px-3 pb-28 sm:px-6">
         <div className="mx-auto w-full max-w-[470px]">
-          <header className="sticky top-0 z-20 -mx-3 px-3 mb-3 flex items-center justify-between border-b border-border bg-background py-3">
+          <header className="sticky top-0 z-20 -mx-3 mb-2 pt-4 pb-2 flex items-center justify-between border-b border-border bg-background">
             <DateNavigationButton
               direction="previous"
               label="前日の記録を表示"

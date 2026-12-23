@@ -112,9 +112,9 @@ function CalendarContent() {
 
   return (
     <>
-      <main className="min-h-screen bg-background px-3 pt-2 pb-28 sm:px-6 sm:pt-6 md:pb-10 lg:py-10">
-        <div className="mx-auto w-full max-w-[734px]">
-          <header className="my-2 flex h-8 items-center justify-between text-center sm:mb-4">
+      <main className="min-h-screen bg-background px-3 pb-28 sm:px-6">
+        <div className="mx-auto w-full max-w-[470px]">
+          <header className="sticky top-0 z-20 -mx-3 mb-2 pt-4 pb-2 flex items-center justify-between border-b border-border bg-background">
             <DateNavigationButton
               direction="previous"
               label="前月のカレンダーを表示"
