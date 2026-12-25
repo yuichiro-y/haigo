@@ -1,28 +1,20 @@
 import useSWR, { useSWRConfig } from "swr";
-import { useCallback, useEffect, useMemo } from "react";
-import { useRouter } from "next/navigation";
+import { useCallback, useMemo } from "react";
 import { useSupabaseSession } from "./useSupabaseSession";
 
 type UseFetchOptions = {
-  // true にすると、SWRのキーにログイン中のユーザーIDを含めて本人ごとにキャッシュを分ける
+  // 互換用。キーは常に [endpoint, userId] のため指定しても挙動は変わらない
   userScoped?: boolean;
 };
 
 export const useFetch = <T>(
   endpoint: string,
-  { userScoped = false }: UseFetchOptions = {},
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  _options: UseFetchOptions = {},
 ) => {
-  const { session, token, isLoading: isSessionLoading } = useSupabaseSession();
-  const router = useRouter();
+  // 未ログイン時のリダイレクトは SessionProvider に集約
+  const { token, userId, isLoading: isSessionLoading } = useSupabaseSession();
   const { mutate: mutateCache } = useSWRConfig();
-  const userId = session?.user.id ?? null;
-
-  // 認証確認後に未ログインなら、空白画面にせずログイン画面へ戻す。
-  useEffect(() => {
-    if (!isSessionLoading && !token) {
-      router.replace("/login");
-    }
-  }, [isSessionLoading, token, router]);
 
   const fetcher = useCallback(async (): Promise<T> => {
     // ログイン前は送らない
@@ -44,17 +36,10 @@ export const useFetch = <T>(
     return data;
   }, [endpoint, token]);
 
-  const key = useMemo(() => {
-    if (!token) {
-      return null;
-    }
-
-    if (!userScoped) {
-      return endpoint;
-    }
-
-    return userId === null ? null : ([endpoint, userId] as const);
-  }, [token, userScoped, userId, endpoint]);
+  const key = useMemo(
+    () => (token && userId ? ([endpoint, userId] as const) : null),
+    [token, userId, endpoint],
+  );
 
   const {
     data,
@@ -64,9 +49,7 @@ export const useFetch = <T>(
   } = useSWR<T>(key, fetcher);
 
   // 最新の情報を取得してキャッシュに反映する。
-  // 失敗した場合は例外を投げるだけで、画面全体のエラー状態（error）にはしない。
-  // 取得を始めた時点の具体的なキーに固定し、SWRのmutateに取得結果を渡すことで、
-  // 後から始まった保存結果などの新しい更新があれば、遅れて届いた古い応答は破棄される。
+  // 取得を始めた時点の具体的なキーに固定し、遅れて届いた古い応答は破棄される。
   const refetch = useCallback(async (): Promise<T> => {
     if (key === null) {
       throw new Error("ログインが必要です");
