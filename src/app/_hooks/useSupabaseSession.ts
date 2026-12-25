@@ -1,25 +1,12 @@
-import { supabase } from "@/app/_lib/supabase/client";
-import { Session } from "@supabase/supabase-js";
-import { usePathname } from "next/navigation";
-import { useState, useEffect } from "react";
+import { useContext } from "react";
+import { SessionContext } from "@/app/_components/auth/SessionProvider";
 
 export const useSupabaseSession = () => {
-  // undefined: ログイン状態ロード中, null: ログインしていない, Session: ログインしている
-  const [session, setSession] = useState<Session | null | undefined>(undefined);
-  const [token, setToken] = useState<string | null>(null);
-  const pathname = usePathname();
+  const context = useContext(SessionContext);
 
-  useEffect(() => {
-    const fetcher = async () => {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      setSession(session);
-      setToken(session?.access_token || null);
-    };
+  if (context === null) {
+    throw new Error("SessionProvider の内側で使用してください");
+  }
 
-    fetcher();
-  }, [pathname]);
-
-  return { session, isLoading: session === undefined, token };
+  return context;
 };

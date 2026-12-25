@@ -32,8 +32,8 @@ function DailyRecordContent() {
     data: deliveryTypes,
     error: deliveryTypesError,
     isLoading: isDeliveryTypesLoading,
+    userId,
   } = useFetch<DeliveryType[]>("/api/delivery_types?activeOnly=true");
-
   // 今日の保存済み記録を取得する。未登録の場合はnullが返る
   const {
     data: dailyRecord,
@@ -74,9 +74,11 @@ function DailyRecordContent() {
   }
 
   // undefinedは取得未完了、nullは今日の記録が未登録という正常な状態
-  if (!deliveryTypes || dailyRecord === undefined) {
+  if (!deliveryTypes || dailyRecord === undefined || !userId) {
     return null;
   }
+
+  const authOptions = { expectedUserId: userId };
 
   // 新しい保存処理を始める前に、前回の結果表示を消す
   const clearActionMessage = () => {
@@ -95,7 +97,7 @@ function DailyRecordContent() {
           "Content-Type": "application/json",
         },
         body: JSON.stringify(values),
-      });
+      }, authOptions);
 
       setActionMessage("今日の記録を保存しました");
       // 作成結果を取得し直し、以後の保存をPATCHへ切り替える
@@ -122,7 +124,7 @@ function DailyRecordContent() {
           "Content-Type": "application/json",
         },
         body: JSON.stringify(values),
-      });
+      }, authOptions);
 
       setActionMessage("今日の記録を更新しました");
       // 更新後の記録をAPIから取得し直す

@@ -14,10 +14,11 @@ import { useFetch } from "@/app/_hooks/useFetch";
 import type { AppUser } from "@/app/_types/appUser";
 import { MobileNavigation } from "@/app/_components/Navigation/MobileNavigation";
 import { MonthlyGoalSection } from "./_components/MonthlyGoalSection";
+import { AccountSection } from "./_components/AccountSection";
 
 // 配送サイズ設定ページのコンポーネントを定義
-export default function DeliveryTypesSettingsPage() {
-  const { data, error, isLoading, mutate } = useFetch<DeliveryType[]>(
+function DeliveryTypesSettingsContent() {
+  const { data, error, isLoading, mutate, userId } = useFetch<DeliveryType[]>(
     "/api/delivery_types",
   );
   const {
@@ -35,9 +36,9 @@ export default function DeliveryTypesSettingsPage() {
 
   if (isLoading || isAppUserLoading) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-background px-4">
-        <p className="text-sm text-muted-foreground">読み込み中...</p>
-      </main>
+      <p className="py-10 text-center text-sm text-muted-foreground">
+        読み込み中...
+      </p>
     );
   }
 
@@ -45,22 +46,22 @@ export default function DeliveryTypesSettingsPage() {
     const fetchError = error ?? appUserError;
 
     return (
-      <main className="flex min-h-screen items-center justify-center bg-background px-4">
-        <p
-          className="w-full max-w-md rounded-xl border border-destructive/30 bg-card px-4 py-3 text-sm text-destructive shadow-sm"
-          role="alert"
-        >
-          {fetchError instanceof Error
-            ? fetchError.message
-            : "情報の取得に失敗しました"}
-        </p>
-      </main>
+      <p
+        className="w-full rounded-xl border border-destructive/30 bg-card px-4 py-3 text-sm text-destructive shadow-sm"
+        role="alert"
+      >
+        {fetchError instanceof Error
+          ? fetchError.message
+          : "情報の取得に失敗しました"}
+      </p>
     );
   }
 
-  if (!data || !appUser) {
+  if (!data || !appUser || !userId) {
     return null;
   }
+
+  const authOptions = { expectedUserId: userId };
 
   const activeDeliveryTypes = data.filter((item) => item.isActive); // 表示中の配送サイズ一覧を取得
   const inactiveDeliveryTypes = data.filter((item) => !item.isActive); // 非表示の配送サイズ一覧を取得
@@ -82,7 +83,7 @@ export default function DeliveryTypesSettingsPage() {
           "Content-Type": "application/json",
         },
         body: JSON.stringify(values),
-      });
+      }, authOptions);
 
       setActionMessage("配送サイズを追加しました");
       mutate();
@@ -108,7 +109,7 @@ export default function DeliveryTypesSettingsPage() {
           "Content-Type": "application/json",
         },
         body: JSON.stringify(values),
-      });
+      }, authOptions);
 
       setActionMessage(
         "isActive" in values
@@ -140,12 +141,6 @@ export default function DeliveryTypesSettingsPage() {
 
   return (
     <>
-      <main className="min-h-screen bg-background px-3 pb-28 sm:px-6">
-        <div className="mx-auto w-full max-w-xl">
-          <header className="mb-2 pt-4 pb-2">
-            <h1 className="text-2xl font-extrabold py-1.5">設定</h1>
-          </header>
-
           <section aria-labelledby="profile-heading" className="mb-6">
             <h2
               id="profile-heading"
@@ -282,7 +277,6 @@ export default function DeliveryTypesSettingsPage() {
 
           {/* 月間目標設定 */}
           <MonthlyGoalSection />
-        </div>
 
         {/* 配送サイズ追加・編集モーダル */}
         {isAddModalOpen && (
@@ -309,6 +303,23 @@ export default function DeliveryTypesSettingsPage() {
             onSubmit={(values) => handleUpdate(editingDeliveryType.id, values)}
           />
         )}
+    </>
+  );
+}
+
+// アカウント欄は取得状態に関わらず同じ位置に固定し、モーダルを破棄させない
+export default function DeliveryTypesSettingsPage() {
+  return (
+    <>
+      <main className="min-h-screen bg-background px-3 pb-28 sm:px-6">
+        <div className="mx-auto w-full max-w-xl">
+          <header className="mb-2 pt-4 pb-2">
+            <h1 className="text-2xl font-extrabold py-1.5">設定</h1>
+          </header>
+
+          <DeliveryTypesSettingsContent />
+          <AccountSection />
+        </div>
       </main>
       <MobileNavigation />
     </>
