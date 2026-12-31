@@ -3,7 +3,11 @@ import { getCurrentAppUser } from "@/app/_lib/auth/getCurrentAppUser";
 import { prisma } from "@/app/_lib/prisma/prisma";
 import { Prisma } from "@/generated/prisma/client";
 import { z } from "zod";
-import { createDailyRecordSchema } from "@/app/_lib/validation/dailyRecord";
+import {
+  createDailyRecordSchema,
+  type DailyRecord,
+} from "@/app/_lib/validation/dailyRecord";
+import type { ApiErrorResponse } from "@/app/_types/api";
 
 // 日次記録の選択項目
 const dailyRecordSelect = {
@@ -78,13 +82,15 @@ export async function GET(request: NextRequest) {
   }
 }
 
-export async function POST(request: NextRequest) {
+export async function POST(
+  request: NextRequest,
+): Promise<NextResponse<DailyRecord | ApiErrorResponse>> {
   try {
     // ログイン中のユーザーを取得する
     const appUser = await getCurrentAppUser(request);
 
     if (!appUser) {
-      return NextResponse.json(
+      return NextResponse.json<ApiErrorResponse>(
         { message: "認証情報が確認できませんでした" },
         { status: 401 },
       );
@@ -94,7 +100,7 @@ export async function POST(request: NextRequest) {
     const result = createDailyRecordSchema.safeParse(await request.json());
 
     if (!result.success) {
-      return NextResponse.json(
+      return NextResponse.json<ApiErrorResponse>(
         { message: "入力内容が正しくありません" },
         { status: 400 },
       );
@@ -116,14 +122,17 @@ export async function POST(request: NextRequest) {
       (item) => item.quantity > 0,
     );
 
-    // 各入力から配送サイズIDだけ取り出す
+    // 0の明示も含め、送られた全てのIDで重複を検査する
+    const submittedIds = dailyRecordItems.map((item) => item.deliveryTypeId);
+
+    // 保存対象の配送サイズIDだけ取り出す
     const deliveryTypeIds = recordedItems.map(
       (item) => item.deliveryTypeId,
     );
 
     // ID重複検査
-    if (new Set(deliveryTypeIds).size !== deliveryTypeIds.length) {
-      return NextResponse.json(
+    if (new Set(submittedIds).size !== submittedIds.length) {
+      return NextResponse.json<ApiErrorResponse>(
         { message: "同じ配送サイズが重複しています" },
         { status: 400 },
       );
@@ -136,6 +145,8 @@ export async function POST(request: NextRequest) {
           in: deliveryTypeIds,
         },
         userId: appUser.id,
+        // 非表示の配送サイズは新規記録に使えない
+        isActive: true,
       },
       select: {
         id: true,
@@ -146,7 +157,7 @@ export async function POST(request: NextRequest) {
 
     // 見つからないIDがあれば拒否する
     if (deliveryTypes.length !== deliveryTypeIds.length) {
-      return NextResponse.json(
+      return NextResponse.json<ApiErrorResponse>(
         { message: "存在しない配送サイズが含まれています" },
         { status: 400 },
       );
@@ -163,7 +174,7 @@ export async function POST(request: NextRequest) {
 
       // find()がundefinedの場合はSnapshotを作成できないため、存在を確認する
       if (!deliveryType) {
-        return NextResponse.json(
+        return NextResponse.json<ApiErrorResponse>(
           { message: "存在しない配送サイズが含まれています" },
           { status: 400 },
         );
@@ -196,21 +207,21 @@ export async function POST(request: NextRequest) {
       select: dailyRecordSelect,
     });
 
-    return NextResponse.json(createdDailyRecord, { status: 201 });
+    return NextResponse.json<DailyRecord>(createdDailyRecord, { status: 201 });
   } catch (error) {
     // 同じユーザー・同じ日付の場合409を返す
     if (
       error instanceof Prisma.PrismaClientKnownRequestError &&
       error.code === "P2002"
     ) {
-      return NextResponse.json(
+      return NextResponse.json<ApiErrorResponse>(
         { message: "この日付の記録はすでに登録されています" },
         { status: 409 },
       );
     }
     console.error("日次記録作成エラー:", error);
 
-    return NextResponse.json(
+    return NextResponse.json<ApiErrorResponse>(
       { message: "日次記録の作成に失敗しました" },
       { status: 500 },
     );

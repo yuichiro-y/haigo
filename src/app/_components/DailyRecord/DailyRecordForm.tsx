@@ -10,12 +10,23 @@ import { Button } from "@/app/_components/Button/Button";
 import { Input } from "@/app/_components/Input/Input";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Minus, Plus, Trash2 } from "lucide-react";
+import { useRef, useState } from "react";
 import { useFieldArray, useForm, useWatch } from "react-hook-form";
+import {
+  calculateDeliveryRevenue,
+  createDailyRecordFormBase,
+  getChangedItems,
+  getQuantityMap,
+} from "./dailyRecordItems";
 
 type DailyRecordFormProps = {
   deliveryTypes: DeliveryType[];
   dailyRecord: DailyRecord | null;
-  onSave: (values: UpdateDailyRecordInput) => Promise<boolean>;
+  // target: 更新対象の保存済み記録（未登録ならnull）。成功時は確定した記録、失敗時はnullを返す
+  onSave: (
+    target: DailyRecord | null,
+    values: UpdateDailyRecordInput,
+  ) => Promise<DailyRecord | null>;
 };
 
 export const DailyRecordForm = ({
@@ -23,31 +34,40 @@ export const DailyRecordForm = ({
   dailyRecord,
   onSave,
 }: DailyRecordFormProps) => {
-  // 配送サイズ一覧と保存済み記録から、フォームに表示する初期値を作る
-  const defaultValues: UpdateDailyRecordInput = {
-    memo: dailyRecord?.memo ?? "",
-    dailyRecordItems: deliveryTypes.map((deliveryType) => ({
-      deliveryTypeId: deliveryType.id,
-      quantity:
-        dailyRecord?.dailyRecordItems.find(
-          (item) => item.deliveryTypeId === deliveryType.id,
-        )?.quantity ?? 0,
-    })),
-    customRevenues: dailyRecord?.customRevenues ?? [],
-  };
+  // 編集の基準にする行と記録。編集中は props が変わっても差し替えない
+  const [base, setBase] = useState(() =>
+    createDailyRecordFormBase(deliveryTypes, dailyRecord),
+  );
+  // 基準を作ったときの props。新しい props が来たか判定するために保持する
+  const [source, setSource] = useState({ deliveryTypes, dailyRecord });
+  const isSavingRef = useRef(false);
 
   // 入力値の管理とZodによる送信前の検証を設定する
+  // values は基準が変わったときだけ変わるため、編集中の入力は上書きされない
   const {
     register,
     handleSubmit,
     getValues,
     setValue,
+    reset,
     control,
-    formState: { errors, isSubmitting },
+    formState: { errors, isSubmitting, isDirty },
   } = useForm<UpdateDailyRecordInput>({
     resolver: zodResolver(updateDailyRecordSchema),
-    defaultValues,
+    defaultValues: base.values,
+    values: base.values,
   });
+
+  // 未編集かつ保存中でないときだけ、再取得された最新の内容を基準に取り込む
+  if (
+    !isDirty &&
+    !isSubmitting &&
+    (source.deliveryTypes !== deliveryTypes ||
+      source.dailyRecord !== dailyRecord)
+  ) {
+    setSource({ deliveryTypes, dailyRecord });
+    setBase(createDailyRecordFormBase(deliveryTypes, dailyRecord));
+  }
 
   // ユーザーが自由に追加・削除できる追加収益欄を管理する
   const { fields, append, remove } = useFieldArray({
@@ -76,13 +96,8 @@ export const DailyRecordForm = ({
     name: "dailyRecordItems",
   });
 
-  const deliveryRevenue = deliveryTypes.reduce((total, deliveryType, index) => {
-    const quantity = watchedItems[index]?.quantity;
-
-    const safeQuantity = Number.isFinite(quantity) ? quantity : 0;
-
-    return total + deliveryType.currentUnitPrice * safeQuantity;
-  }, 0);
+  const quantities = getQuantityMap(watchedItems);
+  const deliveryRevenue = calculateDeliveryRevenue(base.rows, watchedItems);
 
   // 追加収益の変更を監視し、追加収益合計をリアルタイムで再計算する
   const watchedCustomRevenues = useWatch({
@@ -102,18 +117,51 @@ export const DailyRecordForm = ({
   // 配送売上と追加収益を合算して、本日の売上合計を作る
   const totalRevenue = deliveryRevenue + customRevenueTotal;
 
-  return (
-    <form className="space-y-3 pb-4" onSubmit={handleSubmit(onSave)}>
-      {deliveryTypes.map((deliveryType, index) => {
-        // 配送サイズごとの数量と単価から、その行の小計を計算する
-        const quantity = watchedItems[index]?.quantity;
-        const safeQuantity = Number.isFinite(quantity) ? quantity : 0;
+  // 保存済みなら変更した数量だけ、未登録なら全行を送る。成功したときだけ確定結果で入力を作り直す
+  const submit = async (values: UpdateDailyRecordInput) => {
+    // 保存中の連打（Enterキーなど）を防ぐ
+    if (isSavingRef.current) {
+      return;
+    }
 
-        const subtotal = deliveryType.currentUnitPrice * safeQuantity;
+    isSavingRef.current = true;
+
+    try {
+      const savedDailyRecord = await onSave(base.dailyRecord, {
+        ...values,
+        dailyRecordItems: base.dailyRecord
+          ? getChangedItems(base.dailyRecord, values.dailyRecordItems)
+          : values.dailyRecordItems,
+      });
+
+      // 失敗時は入力を保持する
+      if (!savedDailyRecord) {
+        return;
+      }
+
+      const nextBase = createDailyRecordFormBase(
+        deliveryTypes,
+        savedDailyRecord,
+      );
+
+      setBase(nextBase);
+      reset(nextBase.values);
+    } finally {
+      isSavingRef.current = false;
+    }
+  };
+
+  return (
+    <form className="space-y-3 pb-4" onSubmit={(event) => void handleSubmit(submit)(event)}>
+      {base.rows.map((row, index) => {
+        // 配送サイズごとの数量と単価から、その行の小計を計算する
+        const safeQuantity = quantities.get(row.deliveryTypeId) ?? 0;
+
+        const subtotal = row.unitPrice * safeQuantity;
 
         return (
           <div
-            key={deliveryType.id}
+            key={row.deliveryTypeId}
             className={`rounded-xl border-2 p-4 shadow-sm transition-colors ${
               safeQuantity > 0
                 ? "border-primary/40 bg-secondary"
@@ -121,14 +169,21 @@ export const DailyRecordForm = ({
             }`}
           >
             <div className="flex items-center gap-2">
-              <p className="min-w-0 flex-1 border-b border-dashed border-border pb-1 text-sm font-bold">
-                {deliveryType.name}
-              </p>
+              <div className="flex min-w-0 flex-1 items-center gap-2 border-b border-dashed border-border pb-1">
+                <p className="min-w-0 break-words text-sm font-bold">
+                  {row.name}
+                </p>
+                {row.isHidden && (
+                  <span className="shrink-0 rounded-full border border-border bg-muted px-2 py-0.5 text-[10px] font-bold text-muted-foreground">
+                    非表示中
+                  </span>
+                )}
+              </div>
 
               <div className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
                 <span>¥</span>
                 <span className="min-w-16 rounded-full bg-muted px-3 py-1 text-center font-bold text-foreground">
-                  {deliveryType.currentUnitPrice.toLocaleString("ja-JP")}
+                  {row.unitPrice.toLocaleString("ja-JP")}
                 </span>
                 <span>/件</span>
                 <p className="font-semibold text-primary">
@@ -147,7 +202,8 @@ export const DailyRecordForm = ({
                 type="button"
                 variant="secondary"
                 onClick={() => changeQuantity(index, -1)}
-                aria-label={`${deliveryType.name}を1件減らす`}
+                disabled={isSubmitting}
+                aria-label={`${row.name}を1件減らす`}
                 className="size-13 rounded-xl"
               >
                 <Minus size={22} aria-hidden="true" />
@@ -165,6 +221,8 @@ export const DailyRecordForm = ({
                 min={0}
                 step={1}
                 inputMode="numeric"
+                disabled={isSubmitting}
+                aria-label={`${row.name}の件数`}
                 onFocus={(event) => event.currentTarget.select()}
                 className={`w-24 bg-transparent px-3 py-2 text-center text-3xl font-bold outline-none disabled:opacity-50 ${
                   safeQuantity > 0 ? "text-primary" : "text-muted-foreground/30"
@@ -177,7 +235,8 @@ export const DailyRecordForm = ({
               <Button
                 type="button"
                 onClick={() => changeQuantity(index, 1)}
-                aria-label={`${deliveryType.name}を1件増やす`}
+                disabled={isSubmitting}
+                aria-label={`${row.name}を1件増やす`}
                 className="size-13 rounded-xl"
               >
                 <Plus size={22} aria-hidden="true" />
@@ -198,6 +257,7 @@ export const DailyRecordForm = ({
               {...register(`customRevenues.${index}.name`)}
               type="text"
               placeholder="追加収益名"
+              disabled={isSubmitting}
               className="min-w-0 flex-1"
             />
 
@@ -211,6 +271,7 @@ export const DailyRecordForm = ({
               step={1}
               inputMode="numeric"
               placeholder="金額"
+              disabled={isSubmitting}
               className="w-24 text-right font-bold"
             />
 
@@ -218,6 +279,7 @@ export const DailyRecordForm = ({
               type="button"
               variant="ghost"
               onClick={() => remove(index)}
+              disabled={isSubmitting}
               aria-label="追加収益を削除"
               className="size-9 shrink-0 rounded-lg"
             >
@@ -249,6 +311,7 @@ export const DailyRecordForm = ({
             amount: 0,
           })
         }
+        disabled={isSubmitting}
         className="w-full gap-1 rounded-xl px-4 py-3 text-sm font-medium"
       >
         <Plus size={16} aria-hidden="true" />
@@ -299,7 +362,11 @@ export const DailyRecordForm = ({
           disabled={isSubmitting}
           className="mt-3 w-full rounded-xl px-4 py-3.5 text-sm font-bold"
         >
-          {isSubmitting ? "保存中..." : dailyRecord ? "更新する" : "保存する"}
+          {isSubmitting
+            ? "保存中..."
+            : base.dailyRecord
+              ? "更新する"
+              : "保存する"}
         </Button>
       </div>
     </form>
