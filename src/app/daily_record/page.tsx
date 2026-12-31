@@ -3,13 +3,18 @@
 import { useFetch } from "@/app/_hooks/useFetch";
 import { DeliveryType } from "@/app/_lib/validation/deliveryType";
 import { DailyRecord } from "@/app/_lib/validation/dailyRecord";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import {
   CreateDailyRecordInput,
   UpdateDailyRecordInput,
 } from "@/app/_lib/validation/dailyRecord";
 import { authFetch } from "@/app/_lib/api/authFetch";
 import { DailyRecordForm } from "../_components/DailyRecord/DailyRecordForm";
+import {
+  cacheSavedDailyRecord,
+  getDailyRecordKey,
+} from "../_components/DailyRecord/dailyRecordItems";
+import { useSWRConfig } from "swr";
 import { MobileNavigation } from "@/app/_components/Navigation/MobileNavigation";
 import { useRouter, useSearchParams } from "next/navigation";
 import { addDays, format, parseISO, subDays } from "date-fns";
@@ -27,24 +32,34 @@ function DailyRecordContent() {
   const dateFromUrl = searchParams.get("date");
   const targetDate = dateFromUrl ?? today;
 
-  // 今日の入力欄に表示する、使用中の配送サイズだけを取得する
+  // 入力欄に表示する配送サイズを、非表示も含めて全て取得する（設定画面と同じキー）
+  // 非表示サイズのうち、この記録に存在するものだけをフォーム側で表示する
   const {
     data: deliveryTypes,
     error: deliveryTypesError,
     isLoading: isDeliveryTypesLoading,
-  } = useFetch<DeliveryType[]>("/api/delivery_types?activeOnly=true");
+  } = useFetch<DeliveryType[]>("/api/delivery_types");
 
   // 今日の保存済み記録を取得する。未登録の場合はnullが返る
   const {
     data: dailyRecord,
     error: dailyRecordError,
     isLoading: isDailyRecordLoading,
-    mutate: mutateDailyRecord,
-  } = useFetch<DailyRecord | null>(`/api/daily_records?date=${targetDate}`);
+  } = useFetch<DailyRecord | null>(getDailyRecordKey(targetDate));
+
+  // 保存開始時の日付のキーへ反映するために使う
+  const { mutate } = useSWRConfig();
 
   // 保存・更新の結果を画面へ表示するために保持する
   const [actionError, setActionError] = useState("");
   const [actionMessage, setActionMessage] = useState("");
+
+  // 保存中に日付を移動した場合、移動先の画面へ結果を出さないために最新の日付を保持する
+  const latestTargetDate = useRef(targetDate);
+
+  useEffect(() => {
+    latestTargetDate.current = targetDate;
+  }, [targetDate]);
 
   // 配送サイズと今日の記録を取得している間はフォームを表示しない
   if (isDailyRecordLoading || isDeliveryTypesLoading) {
@@ -84,12 +99,22 @@ function DailyRecordContent() {
     setActionMessage("");
   };
 
-  // 未登録の日次記録をPOSTで新規作成する
+  // 保存で返された確定結果を、保存開始時の日付のキーだけへ反映する（再取得はしない）
+  // 例外: bound mutateは保存中に移動した先のキーへ書くため、日付指定のglobal mutateを使う
+  const cacheSavedRecord = (saveDate: string, saved: DailyRecord) =>
+    cacheSavedDailyRecord(
+      (key, data, options) => mutate<DailyRecord | null>(key, data, options),
+      saveDate,
+      saved,
+    );
+
+  // 未登録の日次記録をPOSTで新規作成する。成功時は確定した記録、失敗時はnullを返す
   const handleCreate = async (values: CreateDailyRecordInput) => {
     clearActionMessage();
+    const saveDate = values.workDate;
 
     try {
-      await authFetch("/api/daily_records", {
+      const created = await authFetch<DailyRecord>("/api/daily_records", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -97,26 +122,31 @@ function DailyRecordContent() {
         body: JSON.stringify(values),
       });
 
-      setActionMessage("今日の記録を保存しました");
-      // 作成結果を取得し直し、以後の保存をPATCHへ切り替える
-      mutateDailyRecord();
-      return true;
+      await cacheSavedRecord(saveDate, created);
+
+      if (latestTargetDate.current === saveDate) {
+        setActionMessage("今日の記録を保存しました");
+      }
+      return created;
     } catch (createError) {
-      setActionError(
-        createError instanceof Error
-          ? createError.message
-          : "今日の記録の保存に失敗しました",
-      );
-      return false;
+      if (latestTargetDate.current === saveDate) {
+        setActionError(
+          createError instanceof Error
+            ? createError.message
+            : "今日の記録の保存に失敗しました",
+        );
+      }
+      return null;
     }
   };
 
-  // 保存済みの日次記録をID指定のPATCHで更新する
+  // 保存済みの日次記録をID指定のPATCHで更新する。成功時は確定した記録、失敗時はnullを返す
   const handleUpdate = async (id: string, values: UpdateDailyRecordInput) => {
     clearActionMessage();
+    const saveDate = targetDate;
 
     try {
-      await authFetch(`/api/daily_records/${id}`, {
+      const updated = await authFetch<DailyRecord>(`/api/daily_records/${id}`, {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
@@ -124,24 +154,31 @@ function DailyRecordContent() {
         body: JSON.stringify(values),
       });
 
-      setActionMessage("今日の記録を更新しました");
-      // 更新後の記録をAPIから取得し直す
-      mutateDailyRecord();
-      return true;
-    } catch (createError) {
-      setActionError(
-        createError instanceof Error
-          ? createError.message
-          : "今日の記録の更新に失敗しました",
-      );
-      return false;
+      await cacheSavedRecord(saveDate, updated);
+
+      if (latestTargetDate.current === saveDate) {
+        setActionMessage("今日の記録を更新しました");
+      }
+      return updated;
+    } catch (updateError) {
+      if (latestTargetDate.current === saveDate) {
+        setActionError(
+          updateError instanceof Error
+            ? updateError.message
+            : "今日の記録の更新に失敗しました",
+        );
+      }
+      return null;
     }
   };
 
-  // 今日の記録があるかどうかで、POSTとPATCHを振り分ける
-  const handleSave = async (values: UpdateDailyRecordInput) => {
-    if (dailyRecord) {
-      return handleUpdate(dailyRecord.id, values);
+  // フォームが基準にしている記録があるかどうかで、POSTとPATCHを振り分ける
+  const handleSave = async (
+    target: DailyRecord | null,
+    values: UpdateDailyRecordInput,
+  ) => {
+    if (target) {
+      return handleUpdate(target.id, values);
     }
 
     return handleCreate({
